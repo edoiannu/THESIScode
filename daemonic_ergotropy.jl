@@ -221,11 +221,8 @@ prog_time = 0                                           # progressive run time
 start_time = time()                                     # initial run time
 chunk_ind = 0                                           # to count the chunk number
 chunk_num = Int64(NUMBER_OF_TRAJECTORIES / chunk_dim)   # number of chunk
-# target_indices = [findfirst(t -> abs(t - target) < 1e-9, tlist) for target in target_times] # snapshots' time indices
 prog_erg_sum = nothing                                          # progressive daemonic ergotropy sum
 prog_cap_sum = nothing                                          # progressive daemonic capacity sum
-# prog_erg_histo = [Float64[] for _ in 1:length(target_times)]    # list to progressively fill with the single states' ergotropy of each target time
-# prog_cap_histo = [Float64[] for _ in 1:length(target_times)]    # list to progressively fill with the single states' capacity of each target time
 # we compute how many trajectories within a chunck are up to each worker
 traj_per_worker = div(chunk_dim , nworkers())
 # division remainder (it is possible that the number of trajectory per chunk is not a multiple of the number of workers)
@@ -240,9 +237,6 @@ for i in 1:chunk_num
     # lists to fill with the daemonic ergotropy and capacity evolutions of this chunk's trajectories
     chunk_erg_results = Vector{Any}(undef, nworkers())
     chunk_cap_results = Vector{Any}(undef, nworkers())
-    # lists to fill with the single states ergotropy and capacity at target times of this chunk's trajectories
-    # chunk_erg_histo = Vector{Any}(undef, nworkers())
-    # chunk_cap_histo = Vector{Any}(undef, nworkers())
     @sync begin
         # cycle over workers
         for (w_idx, w) in enumerate(workers())
@@ -254,8 +248,6 @@ for i in 1:chunk_num
                     # each worker locally executes its sub-chunk
                     local_states = [pevolution(rho) for j in 1:n_per_worker]
                     ρ = [[local_states[k][j] for k in 1:n_traj] for j in 1:NUMBER_OF_TIMEINTERVALS] # ρ[j] = list of states at time step j across this worker's trajectories
-                    # erg_histo_local = [map(ergotropy, ρ[j]) for j in target_indices]    # list of lists of the single states ergotropy at target times of the trajectories assigned to this worker
-                    # cap_histo_local = [map(capacity, ρ[j]) for j in target_indices]     # same for the capacity
                     erg_local = map(av_ergotropy, ρ)    # daemonic ergotropy's evolutions of the trajectories assigned to this worker
                     cap_local = map(av_capacity, ρ)     # same for the daemonic capacity
                     # we return the list of the daemonic quantities weighted with respect to the fraction of the chunk's trajectories assigned to this worker
@@ -263,8 +255,6 @@ for i in 1:chunk_num
                 end
                 chunk_erg_results[w_idx] = result[1]    # each element of this list is the daemonic ergotropy evolution of the w_ixd-th worker
                 chunk_cap_results[w_idx] = result[2]    # same for the daemonic capacity
-                # chunk_erg_histo[w_idx] = result[3]      # each element of this list is the list of the lists single states ergotropy at the given target times of the w_idx-th worker (workers -> target times -> number of trajectory assigned to the worker)
-                # chunk_cap_histo[w_idx] = result[4]      # same for the capacity
             end
         end
     end
@@ -273,13 +263,6 @@ for i in 1:chunk_num
 
     erg_chunk = sum(chunk_erg_results)
     cap_chunk = sum(chunk_cap_results)
-    
-    # cycle over the target times: merge the histograms of all the workers
-    """for i_t in 1:length(target_times)
-        # merge data from all workers for time step i_t in this chunk, then append directly to the global container
-        global prog_erg_histo[i_t] = append!(prog_erg_histo[i_t], vcat([chunk_erg_histo[w][i_t] for w in 1:nworkers()]...))
-        global prog_cap_histo[i_t] = append!(prog_cap_histo[i_t], vcat([chunk_cap_histo[w][i_t] for w in 1:nworkers()]...))
-    end"""
 
     # aggregate the results of this chunk to the progressive sums of the daemonic quantities
     if prog_erg_sum === nothing
