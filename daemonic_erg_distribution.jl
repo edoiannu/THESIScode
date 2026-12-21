@@ -7,7 +7,7 @@
 # Structure of the file:
 #   1. Parameters reading from the input file
 #   2. Checks on the input parameters and initial state definition
-#   3. Output folder, run size check (_params.dat) and its writing
+#   3. Output folder, run size check (params.dat) and its writing
 #   4. Workers initialization
 #   5. Simulation over the chunks of trajectories and daemonic ergotropy distribution reconstruction
 #   6. Results printing on files
@@ -85,7 +85,7 @@ for line in eachline(inputfile)
     end
 end
 
-# the run size (FINALT, dt and NTRAJ) is not read here: it is read in section 3, either from _params.dat (already existing process) or from input.dat (new one)
+# the run size (FINALT, dt and NTRAJ) is not read here: it is read in section 3, either from params.dat (already existing process) or from input.dat (new one)
 
 # =============================================================================
 # 2. CHECKS ON THE INPUT PARAMETERS AND INITIAL STATE
@@ -122,10 +122,10 @@ processpath = joinpath(@__DIR__, "results/" * inputstring * "/")
 mkpath(processpath)
 
 # --- run size of a possible previous simulation ------------------------------
-# _params.dat stores the number of trajectories and of time intervals actually used to produce the data contained in this folder: it is the file the plotting scripts have to read, so that they no longer depend on input.dat (which may have been modified after the simulation) same reading scheme used above for input.dat
+# params.dat stores the number of trajectories and of time intervals actually used to produce the data contained in this folder: it is the file the plotting scripts have to read, so that they no longer depend on input.dat (which may have been modified after the simulation) same reading scheme used above for input.dat
 # if a given process already exists
-if isfile(joinpath(processpath, "_params.dat"))
-    for line in eachline(joinpath(processpath, "_params.dat"))
+if isfile(joinpath(processpath, "params.dat"))
+    for line in eachline(joinpath(processpath, "params.dat"))
         parts = split(line)
         if isempty(line) || startswith(line, "#")
             continue
@@ -160,7 +160,7 @@ else
     end
     global NUMBER_OF_TIMEINTERVALS = Int64(t_f / deltat)
     # write on processpath the number of trajectories and of time intervals
-    open(joinpath(processpath, "_params.dat"), "w") do io
+    open(joinpath(processpath, "params.dat"), "w") do io
         println(io, "# SIMULATION PARAMETERS USED TO PRODUCE THE DATA IN THIS FOLDER")
         println(io, "NTRAJ\t", NUMBER_OF_TRAJECTORIES)
         println(io, "FINALT\t", t_f)
@@ -242,19 +242,19 @@ for i in 1:chunk_num
     @sync begin
         # cycle over workers
         for (w_idx, w) in enumerate(workers())
-            # we asign an extra trajectory to the first 'rem' workers
+            # we assign an extra trajectory to the first 'rem' workers
             n_per_worker = traj_per_worker + (w_idx <= rem ? 1 : 0)
             # remotecall assigns a task to a specific worker
             @async begin
-                result = remotecall_fetch(w, ρ_0, chunk_ind, w_idx, n_per_worker) do rho, c_id, w_id, n_traj    # variable redefinition
+                result = remotecall_fetch(w, ρ_0, n_per_worker) do rho, n_traj    # variable redefinition
                     # each worker locally executes its sub-chunk
-                    local_states = [pevolution(rho) for j in 1:n_per_worker]
+                    local_states = [pevolution(rho) for j in 1:n_traj]
                     ρ = [[local_states[k][j] for k in 1:n_traj] for j in 1:NUMBER_OF_TIMEINTERVALS] # ρ[j] = list of states at time step j across this worker's trajectories
-                    erg_histo_local = [map(ergotropy, ρ[j]) for j in target_indices]    # list of lists of the single states ergotropy at target times of the trajectories assigned to this worker
+                    erg_histo_local = [map(ergotropy, ρ[j]) for j in target_indices]    # list of the single states ergotropy lists at each target time, computed for the current worker
                     cap_histo_local = [map(capacity, ρ[j]) for j in target_indices]     # same for the capacity
                     return (erg_histo_local, cap_histo_local)
                 end
-                chunk_erg_histo[w_idx] = result[1]      # each element of this list is the list of the lists single states ergotropy at the given target times of the w_idx-th worker (workers -> target times -> number of trajectory assigned to the worker)
+                chunk_erg_histo[w_idx] = result[1]      # each element of this list is the list of the single states ergotropy lists at each target time of the w_idx-th worker (workers -> target times -> number of trajectory assigned to the worker)
                 chunk_cap_histo[w_idx] = result[2]      # same for the capacity
             end
         end
@@ -284,6 +284,14 @@ println("Total run time: ", round(end_time - start_time, digits = 2), "s.")
 println("Printing results...")
 # --- ergotropy and capacity distributions ------------------------------------
 for (i_t, t) in enumerate(target_times)
+    exc_traj = 0
+    erg_mean = sum(prog_cap_histo[i_t]) / NUMBER_OF_TRAJECTORIES
+    for i in 1:NUMBER_OF_TRAJECTORIES
+        if prog_cap_histo[i_t][i] > erg_mean
+            exc_traj = erg_traj += 1
+        end
+    end
+    println("Percentage of trajectories whose ergotropy exceeds the mean daemonic ergotropy: ", 100 * exc_traj / NUMBER_OF_TRAJECTORIES, " %")
     open(processpath * "histo_erg_" * unravelling * "_t$(t).dat", "w") do io
         println(io, "# NTRAJ\t", NUMBER_OF_TRAJECTORIES)
         for val in prog_erg_histo[i_t]
