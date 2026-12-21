@@ -244,9 +244,9 @@ for i in 1:chunk_num
             n_per_worker = traj_per_worker + (w_idx <= rem ? 1 : 0)
             # remotecall assigns a task to a specific worker
             @async begin
-                result = remotecall_fetch(w, ρ_0, chunk_ind, w_idx, n_per_worker) do rho, c_id, w_id, n_traj    # variable redefinition
+                result = remotecall_fetch(w, ρ_0, n_per_worker) do rho, n_traj    # variable redefinition
                     # each worker locally executes its sub-chunk
-                    local_states = [pevolution(rho) for j in 1:n_per_worker]
+                    local_states = [pevolution(rho) for j in 1:n_traj]
                     ρ = [[local_states[k][j] for k in 1:n_traj] for j in 1:NUMBER_OF_TIMEINTERVALS] # ρ[j] = list of states at time step j across this worker's trajectories
                     erg_local = map(av_ergotropy, ρ)    # daemonic ergotropy's evolutions of the trajectories assigned to this worker
                     cap_local = map(av_capacity, ρ)     # same for the daemonic capacity
