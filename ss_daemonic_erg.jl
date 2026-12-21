@@ -208,18 +208,15 @@ for α in αlist
                 # remotecall assigns a task to a specific worker
                 @async begin
                     # local steady-states
-                    results = remotecall_fetch(w, ρ_0, n_per_worker) do rho, n_traj
+                    results = remotecall_fetch(w, n_per_worker) do n_traj
                         # each worker locally executes its sub-chunk
                         local_ss = [pevolution(α) for j in 1:n_traj]
                         local_ss_erg = av_ergotropy(local_ss)[1]
                         local_ss_cap = av_capacity(local_ss)[1]
-                        # return (n_traj * local_ss_erg / chunk_dim, n_traj * local_ss_cap / chunk_dim)
                         return (local_ss_erg, local_ss_cap)
-                        # return local_ss
                     end
                     chunk_ss_erg[w_idx] = results[1]
                     chunk_ss_cap[w_idx] = results[2]
-                    # chunk_ss[w_idx] = results
                 end
             end
         end

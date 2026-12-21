@@ -288,10 +288,10 @@ for (i_t, t) in enumerate(target_times)
     erg_mean = sum(prog_cap_histo[i_t]) / NUMBER_OF_TRAJECTORIES
     for i in 1:NUMBER_OF_TRAJECTORIES
         if prog_cap_histo[i_t][i] > erg_mean
-            exc_traj = erg_traj += 1
+            exc_traj = exc_traj += 1
         end
     end
-    println("Percentage of trajectories whose ergotropy exceeds the mean daemonic ergotropy: ", 100 * exc_traj / NUMBER_OF_TRAJECTORIES, " %")
+    println("Percentage of trajectories whose ergotropy exceeds the mean daemonic ergotropy at ", t, ": ", 100 * exc_traj / NUMBER_OF_TRAJECTORIES, " %")
     open(processpath * "histo_erg_" * unravelling * "_t$(t).dat", "w") do io
         println(io, "# NTRAJ\t", NUMBER_OF_TRAJECTORIES)
         for val in prog_erg_histo[i_t]
